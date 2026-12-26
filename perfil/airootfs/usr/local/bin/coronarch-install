@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Instalador de coronarch: UEFI + systemd-boot + ext4 + GNOME. BORRA el disco elegido.
+set -Eeuo pipefail
+
+DATOS=/usr/share/coronarch
+DESTINO=/mnt
+ZONA=America/Monterrey
+IDIOMA=es_MX.UTF-8
+TECLADO=la-latin1
+MIN_GB=40
+SERVICIOS=(NetworkManager gdm bluetooth docker libvirtd nix-daemon
+           systemd-timesyncd systemd-boot-update fstrim.timer)
+
+info()  { printf '\n\e[1;34m==> %s\e[0m\n' "$*"; }
+error() { printf '\e[1;31mERROR: %s\e[0m\n' "$*" >&2; exit 1; }
+trap 'printf "\n\e[1;31mFallo en la linea %s: %s\e[0m\nPara reintentar: umount -R /mnt; coronarch-install\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
+
+# --- 1. Comprobaciones: aqui todavia no se toca nada ---
+comprobar() {
+    (( EUID == 0 )) || error "ejecutalo como root"
+    [[ -d /run/archiso ]] || error "esto solo se ejecuta desde la ISO, no en un sistema instalado"
+    [[ -d /sys/firmware/efi/efivars ]] || error "arranca la ISO en modo UEFI"
+    ! mountpoint -q "$DESTINO" || error "$DESTINO ya esta montado: umount -R $DESTINO"
+    info "Comprobando internet"
+    curl -fsS --max-time 15 -o /dev/null https://archlinux.org ||
+        error "sin internet. Para wifi: iwctl station wlan0 connect NOMBRE_DE_TU_RED"
+}
+
+# --- 2. Preguntas ---
+elegir_disco() {
+    local d tam opciones=()
+    while read -r d tam; do
+        [[ $d =~ ^/dev/(sd|nvme|vd|mmcblk) && ! $d =~ boot[0-9]+$ ]] || continue
+        (( tam >= MIN_GB * 1000**3 )) || continue
+        # Fuera los discos en uso, como el USB desde el que arrancaste
+        [[ -z $(lsblk -nro MOUNTPOINTS "$d" | tr -d '[:space:]') ]] || continue
+        opciones+=("$d")
+    done < <(lsblk -bdpnro NAME,SIZE)
+    (( ${#opciones[@]} )) || error "no hay ningun disco libre de al menos $MIN_GB GB"
+
+    info "Discos disponibles"
+    lsblk -dpo NAME,SIZE,MODEL "${opciones[@]}"
+    PS3="Numero del disco donde instalar: "
+    select DISCO in "${opciones[@]}"; do [[ -n $DISCO ]] && break; done
+    [[ -n ${DISCO:-} ]] || error "no elegiste disco"
+}
+
+preguntar() {
+    local clave2
+    until [[ ${USUARIO:-} =~ ^[a-z_][a-z0-9_-]{0,30}$ && $USUARIO != root ]]; do
+        read -rp "Usuario (minusculas): " USUARIO
+    done
+    until [[ ${EQUIPO:-} =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]]; do
+        read -rp "Nombre del equipo [coronarch]: " EQUIPO
+        EQUIPO=${EQUIPO:-coronarch}
+    done
+    while :; do
+        read -rsp "Contrasena: " CLAVE; echo
+        read -rsp "Repitela: " clave2; echo
+        [[ -n $CLAVE && $CLAVE == "$clave2" ]] && break
+        echo "Vacia o no coincide, intenta de nuevo."
+    done
+}
+
+confirmar() {
+    local respuesta
+    info "SE BORRARA TODO el contenido de $DISCO"
+    lsblk -po NAME,SIZE,FSTYPE,LABEL,MODEL "$DISCO"
+    read -rp "Escribe BORRAR ${DISCO#/dev/} para continuar: " respuesta
+    [[ $respuesta == "BORRAR ${DISCO#/dev/}" ]] || error "cancelado, no se ha tocado nada"
+}
+
+# --- 3. Disco: 1 GB para el arranque (EFI) y el resto para / ---
+preparar_disco() {
+    local p=$DISCO
+    [[ $DISCO =~ [0-9]$ ]] && p+=p       # nvme0n1 -> nvme0n1p1, sda -> sda1
+    EFI=${p}1 RAIZ=${p}2
+
+    info "Particionando $DISCO"
+    wipefs -af "$DISCO"
+    sgdisk --zap-all "$DISCO"
+    sgdisk -n 1:0:+1G -t 1:ef00 -c 1:EFI -n 2:0:0 -t 2:8304 -c 2:coronarch "$DISCO"
+    partprobe "$DISCO"
+    udevadm settle
+    mkfs.fat -F 32 "$EFI"
+    mkfs.ext4 -F "$RAIZ"
+    mount "$RAIZ" "$DESTINO"
+    mount --mkdir -o umask=0077 "$EFI" "$DESTINO/boot"
+}
+
+# --- 4. Paquetes ---
+paquetes_hardware() {
+    local dev
+    case $(grep -m1 vendor_id /proc/cpuinfo) in
+        *GenuineIntel*) echo intel-ucode ;;
+        *AuthenticAMD*) echo amd-ucode ;;
+    esac
+    for dev in /sys/bus/pci/devices/*; do
+        [[ $(<"$dev/class") == 0x03* ]] || continue     # 0x03 = tarjeta grafica
+        case $(<"$dev/vendor") in
+            0x8086) printf '%s\n' intel-media-driver libva-intel-driver vulkan-intel libvpl vpl-gpu-rt ;;
+            0x1002) echo vulkan-radeon ;;
+            0x10de) echo vulkan-nouveau ;;
+        esac
+    done
+}
+
+instalar_paquetes() {
+    local paquetes hardware intento
+    mapfile -t paquetes < <(grep -vE '^\s*(#|$)' "$DATOS/paquetes.txt")
+    mapfile -t hardware < <(paquetes_hardware | sort -u)
+
+    info "Preparando pacman"
+    timedatectl set-ntp true
+    systemctl start pacman-init.service      # espera a que las claves esten listas
+    pacman -Sy --noconfirm archlinux-keyring
+
+    # mkinitcpio lo lee durante la instalacion
+    install -d "$DESTINO/etc"
+    printf 'KEYMAP=%s\nFONT=default8x16\n' "$TECLADO" > "$DESTINO/etc/vconsole.conf"
+
+    info "Instalando ${#paquetes[@]} paquetes y sus dependencias (tarda un buen rato)"
+    for intento in 1 2 3; do
+        pacstrap -K "$DESTINO" "${paquetes[@]}" "${hardware[@]}" && return
+        echo "Intento $intento fallido."
+    done
+    error "no se pudieron instalar los paquetes"
+}
+
+# --- 5. Configuracion del sistema nuevo ---
+en_destino() { arch-chroot "$DESTINO" "$@"; }
+
+configurar() {
+    info "Configurando el sistema"
+    genfstab -U "$DESTINO" >> "$DESTINO/etc/fstab"
+
+    ln -sf "/usr/share/zoneinfo/$ZONA" "$DESTINO/etc/localtime"
+    en_destino hwclock --systohc || echo "Aviso: no se pudo ajustar el reloj."
+    printf '%s UTF-8\n' "$IDIOMA" en_US.UTF-8 >> "$DESTINO/etc/locale.gen"
+    en_destino locale-gen
+    echo "LANG=$IDIOMA" > "$DESTINO/etc/locale.conf"
+    echo "$EQUIPO" > "$DESTINO/etc/hostname"
+
+    sed -i 's/^#Color$/Color/' "$DESTINO/etc/pacman.conf"
+    printf '[zram0]\ncompression-algorithm = zstd\n' > "$DESTINO/etc/systemd/zram-generator.conf"
+
+    # Ajustes de GNOME como valores por defecto; cada usuario puede cambiarlos
+    install -Dm644 "$DATOS/dconf/00-coronarch" "$DESTINO/etc/dconf/db/local.d/00-coronarch"
+    install -d "$DESTINO/etc/dconf/profile"
+    printf 'user-db:user\nsystem-db:local\n' > "$DESTINO/etc/dconf/profile/user"
+    en_destino dconf update
+
+    # /etc/skel es la plantilla que useradd copia al crear cada home
+    cp -r "$DATOS/skel/." "$DESTINO/etc/skel/"
+    en_destino useradd -m -G wheel,docker,libvirt -s /usr/bin/fish "$USUARIO"
+    printf '%s:%s\n' "$USUARIO" "$CLAVE" | en_destino chpasswd
+    en_destino passwd -l root
+    echo '%wheel ALL=(ALL:ALL) ALL' > "$DESTINO/etc/sudoers.d/10-wheel"
+    chmod 440 "$DESTINO/etc/sudoers.d/10-wheel"
+
+    install -m755 /usr/local/bin/coronarch-aur "$DESTINO/usr/local/bin/coronarch-aur"
+    en_destino systemctl enable "${SERVICIOS[@]}"
+}
+
+# --- 6. Arranque ---
+instalar_arranque() {
+    local uuid kernel
+    info "Instalando systemd-boot"
+    uuid=$(blkid -s UUID -o value "$RAIZ")
+    en_destino mkinitcpio -P
+    bootctl --esp-path="$DESTINO/boot" install
+
+    printf 'default coronarch-linux-zen.conf\ntimeout 3\neditor no\n' > "$DESTINO/boot/loader/loader.conf"
+    for kernel in linux-zen linux; do
+        cat > "$DESTINO/boot/loader/entries/coronarch-$kernel.conf" <<EOF
+title   coronarch ($kernel)
+linux   /vmlinuz-$kernel
+initrd  /initramfs-$kernel.img
+options root=UUID=$uuid rw zswap.enabled=0
+EOF
+    done
+}
+
+comprobar
+elegir_disco
+preguntar
+confirmar
+preparar_disco
+instalar_paquetes
+configurar
+instalar_arranque
+sync
+umount -R "$DESTINO"
+info "Listo. Escribe reboot y quita el USB."
+echo "Despues, ya en tu escritorio, ejecuta coronarch-aur para instalar Chrome, yay y paru."

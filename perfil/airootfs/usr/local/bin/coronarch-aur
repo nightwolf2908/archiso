@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Instala los paquetes del AUR. Se ejecuta en el sistema ya instalado, con tu usuario.
+set -euo pipefail
+(( EUID != 0 )) || { echo "Ejecutalo con tu usuario, sin sudo." >&2; exit 1; }
+
+if ! command -v yay >/dev/null; then
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    git clone https://aur.archlinux.org/yay.git "$tmp/yay"
+    (cd "$tmp/yay" && makepkg -si)
+fi
+yay -S --needed google-chrome paru appimagetool-bin
