@@ -100,15 +100,12 @@ function clean --description "Limpieza segura del sistema (pacman, caché, tmp, 
     echo "✅ Limpieza completada."
 end
 
-set PATH $PATH $HOME/.local/bin
+fish_add_path --global --path ~/.local/bin
 set -gx LIBVIRT_DEFAULT_URI 'qemu:///system'
 
 if type -q direnv
     direnv hook fish | source
 end
-
-# Added by Antigravity CLI installer
-set -gx PATH "$HOME/.local/bin" $PATH
 
 set -gx EDITOR vim
 set -gx VISUAL vim

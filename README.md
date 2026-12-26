@@ -65,7 +65,7 @@ Replace the ISO name with yours. After installing, power off and run the same co
 3. Connect to the internet. Ethernet works automatically; for Wi-Fi, run `iwctl station wlan0 connect YOUR_NETWORK`.
 4. Run `coronarch-install`. It asks for a disk, username, hostname and password. Nothing is erased until you type the confirmation, for example `BORRAR sda`.
 5. Reboot and remove the USB drive.
-6. In the new desktop, run `coronarch-aur` as your normal user to install Google Chrome, yay, paru and appimagetool from the AUR.
+6. In the new desktop, run `coronarch-aur` as your normal user to install Google Chrome, yay and appimagetool from the AUR.
 
 The root account is locked; use `sudo` for administration.
 
