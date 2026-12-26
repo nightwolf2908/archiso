@@ -5,9 +5,6 @@ A custom Arch Linux ISO with an installer that sets up a complete GNOME desktop:
 > [!WARNING]
 > `coronarch-install` **erases the entire disk you select**. There is no dual-boot or manual partitioning support. Back up your data and try it in a virtual machine first.
 
-> [!NOTE]
-> The installer has not been fully tested end to end yet.
-
 ## What you get
 
 - GNOME on Wayland, with fish as the default shell
