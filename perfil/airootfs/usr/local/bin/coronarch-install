@@ -160,6 +160,7 @@ configurar() {
     chmod 440 "$DESTINO/etc/sudoers.d/10-wheel"
 
     install -m755 /usr/local/bin/coronarch-aur "$DESTINO/usr/local/bin/coronarch-aur"
+    echo 'firewall_backend = "nftables"' >> "$DESTINO/etc/libvirt/network.conf"
     en_destino systemctl enable "${SERVICIOS[@]}"
 }
 
