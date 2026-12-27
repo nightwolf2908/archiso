@@ -153,6 +153,8 @@ configurar() {
     # /etc/skel es la plantilla que useradd copia al crear cada home
     cp -r "$DATOS/skel/." "$DESTINO/etc/skel/"
     install -d -m755 "$DESTINO/etc/skel/.local"{,/bin}     # para tus scripts; fish lo añade al PATH
+    # mkarchiso no conserva los permisos: los binarios necesitan volver a ser ejecutables
+    find "$DESTINO/etc/skel/.local/bin" -type f -exec chmod 755 {} +
     en_destino useradd -m -G wheel,docker,libvirt -s /usr/bin/fish "$USUARIO"
     printf '%s:%s\n' "$USUARIO" "$CLAVE" | en_destino chpasswd
     en_destino passwd -l root

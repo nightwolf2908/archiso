@@ -24,6 +24,7 @@ epiphany
 ethtool
 fastfetch
 fd
+ffmpeg
 fish
 fuse-overlayfs
 fzf
@@ -115,6 +116,7 @@ qemu-full
 rclone
 reflector
 remmina
+ripgrep
 rustup
 rygel
 showtime
