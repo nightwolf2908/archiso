@@ -15,6 +15,7 @@ abbr -a hb 'systemctl hibernate'
 abbr -a kali 'distrobox enter --root kali'
 abbr -a sk 'distrobox stop --root kali'
 abbr -a yt 'xdg-open https://www.youtube.com'
+abbr -a mp3 'yt2mp3'
 abbr -a aria2c 'aria2c -x 16 -s 16 ""'
 abbr -a dp 'deepseek'
 abbr -a ws 'cotorra'
@@ -109,3 +110,8 @@ end
 
 set -gx EDITOR vim
 set -gx VISUAL vim
+
+# Sin mensaje de bienvenida
+set -g fish_greeting
+
+starship init fish | source

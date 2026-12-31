@@ -29,6 +29,7 @@ fish
 fuse-overlayfs
 fzf
 gdm
+ghostty
 git
 github-cli
 gnome-backgrounds
@@ -125,10 +126,12 @@ slirp4netns
 smartmontools
 snapshot
 socat
+starship
 sudo
 sushi
 tecla
 tree
+ttf-jetbrains-mono-nerd
 vde2
 vhs
 virt-manager

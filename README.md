@@ -8,6 +8,7 @@ A custom Arch Linux ISO with an installer that sets up a complete GNOME desktop:
 ## What you get
 
 - GNOME on Wayland, with fish as the default shell
+- Ghostty with the Starship prompt and JetBrainsMono Nerd Font
 - `linux-zen` as the default kernel and `linux` as a fallback
 - systemd-boot, an ext4 root, a 1 GB EFI partition and zram swap
 - Docker, Podman, libvirt/QEMU, Nix and other development tools
@@ -98,6 +99,7 @@ Paths are relative to `perfil/airootfs/`.
 | Time zone, language, console keyboard, minimum disk size | `ZONA`, `IDIOMA`, `TECLADO` and `MIN_GB` at the top of `usr/local/bin/coronarch-install` |
 | Enabled services | `SERVICIOS` in `usr/local/bin/coronarch-install` |
 | Programs in `~/.local/bin` | `compilar-binarios.sh`, in the project root |
+| Terminal look | `usr/share/coronarch/skel/.config/ghostty/` and `starship.toml` next to it |
 | Dotfiles | `usr/share/coronarch/skel/` (copied to each new user's home) |
 | GNOME theme, shortcuts, desktop keyboard layout | `usr/share/coronarch/dconf/00-coronarch` |
 | Partitions and filesystem | `preparar_disco` in `usr/local/bin/coronarch-install` |
