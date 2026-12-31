@@ -2,3 +2,4 @@ work/
 out/
 vm/
 /perfil/airootfs/usr/share/coronarch/skel/.local/bin/
+/perfil/airootfs/usr/share/coronarch/skel/.config/fish/functions/fe.fish

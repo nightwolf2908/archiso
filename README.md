@@ -23,12 +23,12 @@ Defaults to change if they don't suit you: Mexican Spanish (`es_MX.UTF-8`), Lati
 ## Build the ISO
 
 ```bash
-sudo pacman -S --needed archiso base-devel git go rust
+sudo pacman -S --needed archiso base-devel git go rust alsa-lib
 ./compilar-binarios.sh
 sudo mkarchiso -v -r -w work -o out perfil
 ```
 
-`compilar-binarios.sh` builds the latest version of four terminal programs and places them in the profile; the installer puts them in each new user's `~/.local/bin`. Run it as your normal user. It is optional: without it, the ISO simply won't include them. If you already use `rustup`, leave `rust` out of the first command.
+`compilar-binarios.sh` builds the latest version of six terminal programs and places them in the profile; the installer puts them in each new user's `~/.local/bin`. Run it as your normal user. It is optional: without it, the ISO simply won't include them. If you already use `rustup`, leave `rust` out of the first command.
 
 | Command | Program |
 |---|---|
@@ -36,6 +36,8 @@ sudo mkarchiso -v -r -w work -o out perfil
 | `deepseek` | [DeepSeek coding agent](https://github.com/nightwolf2908/deepseek-cli) (needs your own API key) |
 | `pass` | [TermVault password manager](https://github.com/nightwolf2908/password-manager) |
 | `yt2mp3` | [YouTube audio and video downloader](https://github.com/nightwolf2908/yt2mp3-cli) |
+| `ms` | [Music player](https://github.com/nightwolf2908/music-ms-binary) |
+| `fe` | [File explorer](https://github.com/nightwolf2908/fe-binary) |
 
 The ISO is written to `out/`. `-r` deletes the temporary `work/` directory when the build finishes. If a previous build left a `work/` directory behind, remove it before rebuilding, or your changes may not be picked up:
 
